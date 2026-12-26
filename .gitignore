@@ -8,3 +8,7 @@ bin/
 obj/
 publish/
 *.user
+*cle-android*
+*.zip
+*.apk
+*.exe

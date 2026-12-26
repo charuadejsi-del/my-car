@@ -15,8 +15,8 @@ android {
         applicationId = "app.mycar.client"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         // Clé publique : la sécurité est assurée par les règles d'accès de la base.
         buildConfigField("String", "URL", "\"https://wrjaipsrnjifoiutkfzc.supabase.co\"")
         buildConfigField("String", "CLE", "\"sb_publishable_yenSceMpPonKuNzdcqYThQ_AarB15kC\"")
