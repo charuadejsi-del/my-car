@@ -13,6 +13,7 @@ import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.util.Base64
 
 class ApiErreur(message: String, val code: Int = 0) : Exception(message)
 
@@ -26,8 +27,12 @@ fun <T> JSONArray.objets(f: (JSONObject) -> T): List<T> = List(length()) { f(get
 open class Serveur(protected val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val verrou = Mutex()
+    private val memoire = ctx.getSharedPreferences("dernier_compte", Context.MODE_PRIVATE)
     val connecte get() = prefs.contains("refresh")
-    protected val userId get() = prefs.getString("user", "")!!
+    val userId get() = prefs.getString("user", "")!!
+    /** Dernier compte ouvert sur ce téléphone. Il survit à la déconnexion pour ne pas être retapé. */
+    val dernierCompte: String? get() = memoire.getString("id", null)
+    private fun retenir(jeton: String?) = runCatching { JSONObject(String(Base64.getUrlDecoder().decode(jeton!!.split('.')[1]))).txt("email") }.getOrNull()?.let { memoire.edit().putString("id", it).apply() }
 
     protected fun brut(methode: String, chemin: String, corps: ByteArray?, type: String, jeton: String?, entetes: Map<String, String> = emptyMap()): String {
         try {
@@ -49,10 +54,10 @@ open class Serveur(protected val ctx: Context) {
     }
     protected fun public(chemin: String, o: JSONObject) = brut("POST", chemin, o.toString().toByteArray(), "application/json", null)
 
-    private fun garder(o: JSONObject) = prefs.edit()
+    private fun garder(o: JSONObject) { retenir(o.getString("access_token")); prefs.edit()
         .putString("jeton", o.getString("access_token")).putString("refresh", o.getString("refresh_token"))
         .putLong("expire", System.currentTimeMillis() + (o.getLong("expires_in") - 60) * 1000)
-        .putString("user", o.getJSONObject("user").getString("id")).apply()
+        .putString("user", o.getJSONObject("user").getString("id")).apply() }
 
     protected suspend fun jeton(): String? = verrou.withLock {
         val r = prefs.getString("refresh", null) ?: return null
@@ -70,7 +75,7 @@ open class Serveur(protected val ctx: Context) {
     protected suspend fun rpc(nom: String, o: JSONObject = JSONObject()) = appel("POST", "/rest/v1/rpc/$nom", o.toString().toByteArray())
 
     protected suspend fun ouvrirSession(email: String, mdp: String) = withContext(Dispatchers.IO) { garder(JSONObject(public("/auth/v1/token?grant_type=password", JSONObject().put("email", email).put("password", mdp)))) }
-    fun deconnecter() = prefs.edit().clear().apply()
+    fun deconnecter() { retenir(prefs.getString("jeton", null)); prefs.edit().clear().apply() }
 
     companion object {
         const val ADRESSE = "https://wrjaipsrnjifoiutkfzc.supabase.co"

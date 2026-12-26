@@ -53,13 +53,13 @@ fun Racine(vm: AppVM) = MyCarTheme(vm.clair) {
     Box(Modifier.fillMaxSize().background(t.fond)) {
         Box(Modifier.fillMaxSize().layerBackdrop(fond)) {
             Ambiance(lumiere)
-            if (vm.agence == null) EcranAgence(vm) else for (i in 0..2) {
+            Box(Modifier.fillMaxSize().sousBarreEtat()) { if (vm.agence == null) EcranAgence(vm) else for (i in 0..2) {
                 val a by animateFloatAsState(if (vm.onglet == i) 1f else 0f, spring(1f, 520f), label = "onglet$i")
                 if (a > 0.01f) Box(Modifier.fillMaxSize().graphicsLayer {
                     alpha = a * (1f - fiche); val e = .97f + .03f * a - .04f * fiche; scaleX = e; scaleY = e
                     translationX = -fiche * size.width * .24f; translationY = (1f - a) * 26.dp.toPx()
                 }) { when (i) { 0 -> EcranExplorer(vm); 1 -> EcranLocation(vm); else -> EcranProfil(vm) } }
-            }
+            } }
         }
         if (vm.agence != null) {
             if (fiche > 0.005f) derniere?.let { v -> Box(Modifier.fillMaxSize().graphicsLayer { translationX = (1f - fiche) * size.width }) { EcranFiche(v, vm) } }

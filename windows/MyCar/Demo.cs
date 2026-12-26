@@ -16,5 +16,17 @@ static class Demo
         L(i10, s, "en_cours", a.AddDays(-5).AddHours(10), a.AddHours(23.9), 61480); L(golf, n, "en_cours", a.AddDays(-4).AddHours(18), a.AddDays(-1).AddHours(18), 129640); L(pic, y, "reservee", a.AddHours(14), a.AddDays(4).AddHours(14)); L(dus, o, "en_cours", a.AddDays(-2).AddHours(9), a.AddDays(7).AddHours(9), 22150); L(p208, li, "reservee", a.AddDays(6).AddHours(10), a.AddDays(10).AddHours(10));
         M.Profils[li.UserId.Value] = li; M.Demandes.Add(new Demande { Id = Guid.NewGuid(), Type = "location", UserId = li.UserId.Value, VoitureId = sym.Id, Debut = a.AddDays(3).AddHours(10), Fin = a.AddDays(7).AddHours(10), Jours = 4, Total = 24000 });
     }
+
+    public static (Bilan, List<Depense>, List<Paiement>) Argent(DateTime d, DateTime f, DateTime mois)
+    {
+        var h = new Random(7); var an = f - d > TimeSpan.FromDays(40); int[] r = [182, 164, 205, 231, 264, 318, 402, 441, 286, 243, 228, 267], s = [71, 88, 64, 132, 79, 96, 118, 104, 356, 83, 92, 87]; var auj = DateTime.Today; long K(int[] t, int i) => mois.Year < auj.Year || i < auj.Month ? t[i] * 1000L + 500 : 0;
+        var b = new Bilan { Aujourdhui = 18000, SeptJours = 74500, CeMois = K(r, auj.Month - 1), CetteAnnee = Enumerable.Range(0, auj.Month).Sum(i => r[i] * 1000L + 500), ARecevoir = 61500, Reservations = 42000, Cautions = 120000, ParMois = [.. Enumerable.Range(0, 12).Select(i => new Bilan.Mois { Recu = K(r, i), Depense = K(s, i) })] };
+        b.Recu = an ? b.ParMois.Sum(m => m.Recu) : b.ParMois[mois.Month - 1].Recu; b.Depense = an ? b.ParMois.Sum(m => m.Depense) : b.ParMois[mois.Month - 1].Depense; var jp = an ? 360 : 26;
+        foreach (var v in M.Voitures) { var j = h.Next(jp / 4, jp + 1); b.Voitures.Add(new Bilan.Auto { Id = v.Id, Nom = v.Nom, Recu = j * v.PrixJour, Depense = h.Next(0, 6) * 3500, JoursLoues = j, JoursPossibles = jp }); } b.Voitures = [.. b.Voitures.OrderByDescending(v => v.Recu - v.Depense)];
+        var log = M.Voitures[1]; List<Depense> de = [new() { Id = Guid.NewGuid(), Categorie = "pieces", Montant = 24500, FaitLe = DateOnly.FromDateTime(auj), Note = "Plaquettes et disques avant", VoitureId = M.Voitures[0].Id, Facture = "x" }, new() { Id = Guid.NewGuid(), Categorie = "vidange", Montant = 6500, FaitLe = DateOnly.FromDateTime(auj.AddDays(-2)), VoitureId = log.Id, VidangeId = Guid.NewGuid() }, new() { Id = Guid.NewGuid(), Categorie = "loyer", Montant = 40000, FaitLe = DateOnly.FromDateTime(auj.AddDays(-9)) }, new() { Id = Guid.NewGuid(), Categorie = "carburant", Montant = 9000, FaitLe = DateOnly.FromDateTime(auj.AddDays(-11)), VoitureId = log.Id }, new() { Id = Guid.NewGuid(), Categorie = "materiel", Montant = 7500, FaitLe = DateOnly.FromDateTime(auj.AddDays(-14)), Note = "Imprimante du bureau" }];
+        b.Categories = [.. de.GroupBy(x => x.Categorie).Select(g => new Bilan.Type { Categorie = g.Key, Montant = g.Sum(x => x.Montant) }).OrderByDescending(c => c.Montant)];
+        List<Paiement> pa = [.. M.Locations.Select((l, i) => new Paiement { Id = Guid.NewGuid(), Montant = i == 2 ? -3000 : l.Paye, RecuLe = DateTimeOffset.Now.AddHours(-i * 19 - 1), Locations = new() { Clients = l.Clients, Voitures = M.V(l.VoitureId)! } })];
+        b.Dus = [.. M.Locations.Where(l => l.Statut != "reservee" && l.Total > l.Paye).Select(l => new Bilan.Du { LocationId = l.Id, Client = l.Clients.Nom, Telephone = l.Clients.Telephone, Voiture = M.V(l.VoitureId)!.Nom, Total = l.Total, Paye = l.Paye, Statut = l.Statut, Fin = l.FinPrevue })]; return (b, de, pa);
+    }
 }
 #endif

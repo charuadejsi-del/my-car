@@ -49,6 +49,17 @@ class BoutEnBoutTest {
         api.demanderRenouvellement(l.id, 2); dire("OK    renouvellement demandé")
         for (i in 0..50) { l = api.locations().firstOrNull(); if (l != null && l.total == 36000) break; delay(2000) }
         assertEquals(fin.plus(Duration.ofDays(2)), l!!.fin); dire("OK    renouvellement accepté, nouveau retour ${l.fin.complet()}")
-        assertEquals(listOf("acceptee", "acceptee"), api.demandes(emptyMap()).map { it.statut }); dire("FINI")
+        assertEquals(listOf("acceptee", "acceptee"), api.demandes(emptyMap()).map { it.statut })
+        // Déconnexion puis retour, comme sur le téléphone : tout doit revenir sans rien retaper.
+        suspend fun attendre(quoi: String, ok: () -> Boolean) { for (i in 0..60) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); if (ok()) { dire("OK    $quoi"); return }; delay(500) }; error("délai dépassé : $quoi") }
+        val vm = AppVM(ctx); vm.rafraichir(); attendre("profil chargé à l'ouverture") { vm.profilCharge && vm.profil.permis == "16 0000" }
+        vm.deconnecter(); assertTrue(!vm.connecte && !vm.profilCharge && vm.profil == Profil())
+        val vm2 = AppVM(ctx); assertEquals("0500 00 00 12", vm2.numero); dire("OK    numéro retenu après la déconnexion : ${vm2.numero}")
+        vm2.enregistrerProfil(); attendre("formulaire non chargé refusé") { vm2.message?.startsWith("Vos informations ne sont pas encore") == true }
+        vm2.inscrire("Client Mobile", vm2.numero!!, "mauvais-mot-de-passe"); attendre("compte existant : renvoi vers « Me connecter »") { vm2.compteExiste && vm2.message?.startsWith("Vous avez déjà un compte") == true && !vm2.occupe }
+        vm2.connecter(vm2.numero!!, mdp); attendre("reconnexion : nom, permis, naissance et photo revenus") { vm2.profilCharge && !vm2.occupe }
+        assertEquals("Client Mobile", vm2.profil.nom); assertEquals("16 0000", vm2.profil.permis); assertEquals(LocalDate.of(1993, 9, 12), vm2.profil.naissance); assertEquals(doc, vm2.profil.permisRecto)
+        vm2.deconnecter(); vm2.inscrire("Autre nom", vm2.numero!!, mdp); attendre("« Créer un compte » avec un compte existant : ouvert sans rien effacer") { vm2.profilCharge && !vm2.occupe }; assertEquals("Client Mobile", vm2.profil.nom); assertEquals(doc, vm2.profil.permisRecto)
+        api.enregistrerProfil(Profil()); assertEquals("16 0000", api.profil().permis); assertEquals(doc, api.profil().permisRecto); dire("OK    formulaire vide : le serveur garde les informations"); dire("FINI")
     }
 }

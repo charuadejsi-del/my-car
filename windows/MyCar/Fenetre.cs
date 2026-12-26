@@ -25,10 +25,10 @@ public class Fenetre : Window
     readonly Ambiance ambiance = new(); readonly Goutte nav = new("Goutte") { Vertical = true, Rayon = 27, MargeInt = 2 };
     readonly Border toast = new() { CornerRadius = new CornerRadius(26), Padding = new Thickness(22, 13, 24, 14), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 0, 0), RenderTransform = new TranslateTransform(0, -110), IsHitTestVisible = false };
     readonly Border connexion = new() { Visibility = Visibility.Collapsed }; readonly TextBlock badge = U.T("", 12, 800, "SurBouton"); readonly Border rondBadge; readonly TextBlock nomAgence; readonly Button boutonAbo; readonly Border bloque = new() { Visibility = Visibility.Collapsed };
-    readonly (string Nom, string Icone, Vue Vue)[] vues; int courante = -1; UIElement? feuille; bool occupe;
+    readonly (string Nom, string Icone, Vue Vue)[] vues; int courante = -1; UIElement? feuille; readonly SemaphoreSlim tour = new(1, 1);
     readonly DispatcherTimer minuteur = new() { Interval = TimeSpan.FromSeconds(20) }, finToast = new() { Interval = TimeSpan.FromSeconds(4) };
 
-    public static VueVoitures Voitures { get; private set; } = null!; public static VueLouer Louer { get; private set; } = null!; public static VueRetour Retour { get; private set; } = null!;
+    public static VueVoitures Voitures { get; private set; } = null!; public static VueLouer Louer { get; private set; } = null!; public static VueRetour Retour { get; private set; } = null!; public static VueArgent Argent { get; private set; } = null!;
 
     public Fenetre()
     {
@@ -36,8 +36,8 @@ public class Fenetre : Window
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/mycar.ico")); SetResourceReference(BackgroundProperty, "Fond");
         if (ecran.Width < 1440 || ecran.Height < 900) WindowState = WindowState.Maximized;
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 48, ResizeBorderThickness = new Thickness(7), GlassFrameThickness = new Thickness(0, 0, 0, 1), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
-        Voitures = new(); Louer = new(); Retour = new();
-        vues = [("Accueil", "accueil", new VueAccueil()), ("Voitures", "auto", Voitures), ("Louer", "cle", Louer), ("Retour", "retour", Retour), ("Planning", "cal", new VuePlanning()), ("Clients", "client", new VueClients())];
+        Voitures = new(); Louer = new(); Retour = new(); Argent = new();
+        vues = [("Accueil", "accueil", new VueAccueil()), ("Voitures", "auto", Voitures), ("Louer", "cle", Louer), ("Retour", "retour", Retour), ("Planning", "cal", new VuePlanning()), ("Clients", "client", new VueClients()), ("Argent", "argent", Argent)];
         foreach (var v in vues) { v.Vue.Visibility = Visibility.Collapsed; v.Vue.RenderTransform = new TranslateTransform(); zone.Children.Add(v.Vue); }
 
         // Barre de titre
@@ -71,7 +71,7 @@ public class Fenetre : Window
 
     async Task Demarrer() { connexion.Visibility = Visibility.Collapsed; Aller(0); await Rafraichir(true);
 #if DEMO
-        if (int.TryParse(Environment.GetEnvironmentVariable("MYCAR_VUE"), out var d)) { if (d == 20) { Aller(1); OuvrirFeuille(new FicheAbonnement()); } else if (d >= 10) { Aller(1); OuvrirFeuille(new FicheVoiture(d == 10 ? null : M.Voitures[1])); } else Aller(d); }
+        if (int.TryParse(Environment.GetEnvironmentVariable("MYCAR_VUE"), out var d)) { if (d == 20) { Aller(1); OuvrirFeuille(new FicheAbonnement()); } else if (d >= 60) Argent.Essai(d - 60); else if (d >= 10) { Aller(1); OuvrirFeuille(new FicheVoiture(d == 10 ? null : M.Voitures[1])); } else Aller(d); }
         if (Environment.GetEnvironmentVariable("MYCAR_CLAIR") == "1") Theme.Appliquer(true);
         return;
 #endif
@@ -81,7 +81,8 @@ public class Fenetre : Window
     /// <summary>Recharge les données ; l'écran n'est redessiné que si quelque chose a changé.</summary>
     async Task Rafraichir(bool dire)
     {
-        if (occupe) return; occupe = true;
+        // Le minuteur passe son tour si une lecture est en cours. Une action, elle, attend puis relit : sinon l'écran garderait les données d'avant.
+        if (!dire && tour.CurrentCount == 0) return; await tour.WaitAsync();
         try
         {
             await M.Charger(); MontrerAbonnement(); if (M.Abo.Bloquee) { signature = ""; return; } var s = System.Text.Json.JsonSerializer.Serialize(new object[] { M.Voitures, M.Locations, M.Clients, M.Demandes });
@@ -89,11 +90,15 @@ public class Fenetre : Window
             if (s != signature) { signature = s; if (courante >= 0) { vues[courante].Vue.Actualiser(); ambiance.Couleur(vues[courante].Vue.Lumiere); } }
         }
         catch (ApiErreur e) { if (!M.Api.Connecte) MontrerConnexion(); else if (dire) Message(e.Message, false); }
-        finally { occupe = false; }
+        finally { tour.Release(); }
     }
     public static Task Recharger() => I.Rafraichir(true);
     public static async Task Essayer(Func<Task> a) { try { await a(); } catch (ApiErreur e) { Message(e.Message, false); if (!M.Api.Connecte && I.minuteur.IsEnabled) I.MontrerConnexion(); } }
+#if ESSAI
+    public static bool Confirmer(string q) => true;
+#else
     public static bool Confirmer(string q) => MessageBox.Show(I, q, "MY CAR", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+#endif
     public static void Lumiere(Color c) => I.ambiance.Couleur(c);
     public static void Vers(Vue v) => I.Aller(Array.FindIndex(I.vues, x => x.Vue == v));
     public static void VersPlanning() => I.Aller(4);

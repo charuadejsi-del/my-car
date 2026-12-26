@@ -17,6 +17,7 @@ public static class Theme
         ["Encre"] = ("#F3F7FF", "#0B1533"), ["Doux"] = ("#B4ECF2FF", "#B30B1533"), ["Fond"] = ("#070C1A", "#DDE5F4"), ["Champ"] = ("#18FFFFFF", "#C0FFFFFF"), ["Bord"] = ("#2BFFFFFF", "#F2FFFFFF"),
         ["Bouton"] = ("#F5F8FF", "#0B1533"), ["SurBouton"] = ("#0A1330", "#FFFFFF"), ["Feuille"] = ("#FC101830", "#FCEFF3FC"), ["Goutte"] = ("#2BFFFFFF", "#FFFFFFFF"), ["Eau"] = ("#2A3656", "#E9EEF8"),
         ["Ok"] = ("#3DDC97", "#08744A"), ["Bleu"] = ("#6EA8FF", "#1D55C0"), ["Violet"] = ("#C7A6FF", "#6B3FC0"), ["Alerte"] = ("#FF7564", "#B4230F"), ["Attente"] = ("#FFC457", "#8A5A00"),
+        ["Recu"] = ("#2F6BFF", "#2F6BFF"), ["Sorti"] = ("#D9661F", "#D9661F"), // paire contrôlée pour les daltoniens, en clair et en sombre
     };
     public static void Appliquer(bool clair)
     {
@@ -45,9 +46,12 @@ public static class U
     public static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
     public static readonly FontFamily Police = new(new Uri("pack://application:,,,/"), "./Polices/#Manrope");
     public static string Da(this int n) => n.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '\u00A0') + "\u00A0DA";
+    public static string Da(this long n) => n.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '\u00A0') + "\u00A0DA";
     public static string Mil(this int n) => n.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '\u00A0');
     public static string Jours(int n) => n > 1 ? $"{n} jours" : $"{n} jour";
-    public static int? Entier(string s) => int.TryParse(new string(s.Where(char.IsAsciiDigit).ToArray()), out var n) ? n : null;
+    /// <summary>« 1 500 », « 6.000 » et « 1500,00 » sont compris ; les centimes sont ignorés.</summary>
+    public static int? Entier(string s) => int.TryParse(new string(System.Text.RegularExpressions.Regex.Replace(s.Trim(), @"[.,]\d{1,2}$", "").Where(char.IsAsciiDigit).ToArray()), out var n) ? n : null;
+    public static DateTime? Date(string s) => DateTime.TryParseExact(s.Trim(), ["dd/MM/yyyy", "d/M/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
     public static TextBlock T(string t, double taille = 15, int gras = 600, string c = "Encre", bool retour = false)
     {
@@ -105,6 +109,7 @@ public static class U
     public static readonly Dictionary<string, string> Traces = new()
     {
         ["accueil"] = "M4 11l8-7 8 7v9h-5v-6H9v6H4z", ["auto"] = "M3 17v-5l2-5h14l2 5v5zM3 12h18M6 17v2M18 17v2M7 14.5h1M16 14.5h1", ["cle"] = "M10 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM10 12h11v4M17 12v3", ["retour"] = "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3",
+        ["argent"] = "M4 7h13a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM4 7l11-3v3M16 13.5h.6",
         ["cal"] = "M4 5h16v15H4zM4 10h16M9 3v4M15 3v4", ["client"] = "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4 21c1-5 4-6 8-6s7 1 8 6", ["soleil"] = "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19",
         ["plus"] = "M12 5v14M5 12h14", ["x"] = "M6 6l12 12M18 6L6 18", ["ok"] = "M5 13l4 4L19 7", ["photo"] = "M4 8h4l2-3h4l2 3h4v11H4zM15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z", ["gauche"] = "M15 5l-7 7 7 7", ["droite"] = "M9 5l7 7-7 7", ["sortir"] = "M14 4h5v16h-5M4 12h10M10 8l4 4-4 4",
     };

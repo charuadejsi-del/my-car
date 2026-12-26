@@ -165,7 +165,7 @@ public class FicheVidange : StackPanel
 {
     public FicheVidange(Voiture v)
     {
-        var km = U.Champ("Compteur au moment de la vidange, en km", v.Km.ToString(), out var k, 7); var co = U.Champ("Prix de la vidange, en DA (facultatif)", "", out var c, 9);
+        var km = U.Champ("Compteur au moment de la vidange, en km", v.Km.ToString(), out var k, 7); var co = U.Champ("Prix de la vidange, en DA (ajouté à vos dépenses)", "", out var c, 9);
         foreach (var e in new UIElement[] { U.T("Vidange faite", 27, 800), U.T(v.Nom, 17, 600, "Doux").Marge(0, 4, 0, 18), km, co.Marge(0, 14, 0, 20), U.BoutonAsync("Enregistrer la vidange", async () => { var n = U.Entier(k.Text) ?? throw new ApiErreur("Indiquez le compteur"); await M.Api.Rpc("faire_vidange", new { p_voiture = v.Id, p_km = n, p_cout = U.Entier(c.Text) }); Fenetre.FermerFeuille(); Fenetre.Message($"Prochaine vidange à {(n + v.VidangeIntervalle).Mil()} km"); await Fenetre.Recharger(); }), U.Bouton("Annuler", Fenetre.FermerFeuille, false).Marge(0, 10) }) Children.Add(e);
     }
 }

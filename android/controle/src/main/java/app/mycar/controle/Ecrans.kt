@@ -71,10 +71,10 @@ fun Racine(vm: ControleVM) = MyCarTheme(vm.clair) {
     Box(Modifier.fillMaxSize().background(t.fond)) {
         Box(Modifier.fillMaxSize().layerBackdrop(fond)) {
             Ambiance(lumiere)
-            if (!vm.connecte) EcranConnexion(vm) else for (i in 0..2) {
+            Box(Modifier.fillMaxSize().sousBarreEtat()) { if (!vm.connecte) EcranConnexion(vm) else for (i in 0..2) {
                 val a by animateFloatAsState(if (vm.onglet == i) 1f else 0f, spring(1f, 520f), label = "onglet$i")
                 if (a > 0.01f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = a * (1f - fiche); translationX = -fiche * size.width * .24f; translationY = (1f - a) * 26.dp.toPx() }) { when (i) { 0 -> EcranSocietes(vm); 1 -> EcranCles(vm); else -> EcranReglages(vm) } }
-            }
+            } }
         }
         if (vm.connecte) {
             if (fiche > 0.005f) derniere?.let { s -> Box(Modifier.fillMaxSize().graphicsLayer { translationX = (1f - fiche) * size.width }) { EcranSociete(s, vm) } }
@@ -92,7 +92,7 @@ private fun teinte(e: Etat) = LocalT.current.let { t -> when (e) { Etat.ACTIVE -
 
 @Composable
 fun EcranConnexion(vm: ControleVM) {
-    val t = LocalT.current; var email by remember { mutableStateOf("") }; var mdp by remember { mutableStateOf("") }
+    val t = LocalT.current; var email by remember { mutableStateOf(vm.api.dernierCompte ?: "") }; var mdp by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).systemBarsPadding().padding(20.dp), Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
         Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp)) { Titre("MY CAR Contrôle"); T("Vos sociétés, vos clés et vos abonnements.", c = t.doux) }
         Column(Modifier.fillMaxWidth().verre().padding(20.dp), Arrangement.spacedBy(14.dp)) {
@@ -203,7 +203,7 @@ private val DEMOS = listOf(3, 7, 15); private val ABOS = listOf(30, 90, 180, 365
 @Composable
 fun FeuilleCle(vm: ControleVM) {
     val t = LocalT.current
-    ModalBottomSheet({ vm.creation = false; vm.nouvelle = null }, sheetState = rememberModalBottomSheetState(true), containerColor = t.feuille, contentColor = t.encre, shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)) {
+    ModalBottomSheet({ vm.creation = false; vm.nouvelle = null }, Modifier.statusBarsPadding(), sheetState = rememberModalBottomSheetState(true), containerColor = t.feuille, contentColor = t.encre, shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp, 0.dp, 22.dp, 24.dp)) { FormCle(vm) }
     }
 }

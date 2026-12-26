@@ -15,7 +15,8 @@ Logiciel de gestion pour les sociétés de location de voitures, vendu par abonn
 1. Le propriétaire crée une clé (démo ou abonnement) dans MY CAR Contrôle et l'envoie à la société.
 2. La société entre son numéro et la clé dans le logiciel PC, puis son nom, le nom de la société et son email.
 3. Ses clients entrent le code de l'agence, ou scannent son QR, et ne voient que ses voitures.
-4. À la fin de l'abonnement, seuls les retours restent possibles. Une nouvelle clé ou une prolongation rouvre tout.
+4. À la fin de l'abonnement, seuls les retours, les vidanges et les encaissements restent possibles. Une nouvelle clé ou une prolongation rouvre tout.
+5. La page « Argent » du logiciel PC montre l'argent reçu, les dépenses, le bénéfice, les sommes dues et le résultat de chaque voiture.
 
 ## Compiler
 
@@ -32,7 +33,7 @@ L'APK de production est signé avec `android/keystore.properties` (`fichier`, `a
 ## Contrôler
 
 - Écrans Android : `./gradlew testDebugUnitTest`, images dans `android/*/build/ecrans`.
-- Écrans Windows sans serveur : `dotnet publish windows/MyCar -p:Demo=true`, puis `MYCAR_VUE=0` à `5`, ou `20` pour l'abonnement.
+- Écrans Windows sans serveur : `dotnet publish windows/MyCar -p:Demo=true`, puis `MYCAR_VUE=0` à `5`, `6` pour la page Argent, `20` pour l'abonnement et `60` à `66` pour les listes et les fiches d'argent.
 
 ## Règles importantes
 
@@ -42,4 +43,8 @@ L'APK de production est signé avec `android/keystore.properties` (`fichier`, `a
 - La clé présente dans le code est la clé publique de Supabase. La clé `service_role` ne doit jamais y figurer.
 - Chaque donnée porte l'identifiant de sa société. Les règles d'accès et les clés étrangères empêchent tout mélange entre sociétés.
 - L'abonnement est contrôlé par le serveur : modifier le logiciel ne permet pas de le contourner.
+- `locations.paye` ne se modifie jamais sans trace : la base note un paiement daté dans `paiements`, et la somme des paiements est toujours égale à `paye`.
+- Le prix d'une vidange devient tout seul une dépense. Une dépense écrite à la main ne peut pas être de type vidange dans le logiciel, pour ne pas la compter deux fois.
+- Les chiffres d'une société ne sont visibles que par elle, pas dans MY CAR Contrôle.
+- L'application client n'affiche et n'enregistre jamais un profil qui n'est pas encore chargé ; la base refuse aussi d'effacer le nom, le permis ou les documents.
 - Une clé d'activation ne sert qu'une fois. Seul un compte présent dans `proprietaires` peut en créer.

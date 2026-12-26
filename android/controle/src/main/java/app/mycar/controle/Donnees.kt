@@ -68,9 +68,12 @@ class ControleVM(app: Application) : AndroidViewModel(app) {
 
     fun changerTheme() { clair = !clair; reglages.edit().putBoolean("clair", clair).apply() }
 
+    /** Numéro de la dernière lecture : une réponse lente ne remplace jamais une réponse plus récente. */
+    private var lecture = 0
     suspend fun rafraichir() {
         if (!api.connecte) { connecte = false; return }
-        try { societes = api.societes(); cles = api.cles(); ouverte = ouverte?.let { o -> societes?.find { it.id == o.id } }; horsLigne = null } catch (e: ApiErreur) { horsLigne = e.message }
+        val n = ++lecture
+        try { val s = api.societes(); val c = api.cles(); if (n != lecture) return; societes = s; cles = c; ouverte = ouverte?.let { o -> societes?.find { it.id == o.id } }; horsLigne = null } catch (e: ApiErreur) { horsLigne = e.message }
         connecte = api.connecte
     }
     private fun lancer(fait: String? = null, action: suspend () -> Unit) {
@@ -79,7 +82,7 @@ class ControleVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { try { action(); fait?.let { message = it } } catch (e: ApiErreur) { message = e.message } finally { occupe = false; connecte = api.connecte } }
     }
     fun connecter(email: String, mdp: String) = lancer { api.connecter(email, mdp); Suivi.programmer(getApplication()); rafraichir() }
-    fun deconnecter() { api.deconnecter(); connecte = false; societes = null; cles = emptyList(); ouverte = null; onglet = 0 }
+    fun deconnecter() { lecture++; api.deconnecter(); connecte = false; societes = null; cles = emptyList(); ouverte = null; onglet = 0 }
     fun ouvrir(s: Societe?) { ouverte = s; mouvements = emptyList(); if (s != null) viewModelScope.launch { try { mouvements = api.mouvements(s.id) } catch (e: ApiErreur) { message = e.message } } }
     fun creerCle(demo: Boolean, jours: Int, note: String) = lancer { nouvelle = api.creerCle(demo, jours, note); rafraichir() }
     fun annulerCle(c: Cle) = lancer("Clé annulée") { api.annulerCle(c.id); rafraichir() }

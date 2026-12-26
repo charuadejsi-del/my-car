@@ -9,10 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.unit.dp
 import app.mycar.commun.*
 import org.junit.Assert.assertEquals
@@ -43,13 +48,17 @@ class EcransTest {
         regle.mainClock.autoAdvance = false; regle.setContent { Racine(vm) }
     }
     private fun photo(nom: String) {
-        repeat(3) { regle.mainClock.advanceTimeBy(900) }
-        val b = regle.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+        val barre = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 64, 0, 0)).setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48)).build().toWindowInsets()!!
+        repeat(3) { regle.runOnUiThread { regle.activity.window.decorView.dispatchApplyWindowInsets(barre) }; regle.mainClock.advanceTimeBy(900) }
+        val b = regle.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, true)
+        val p = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 32f; isAntiAlias = true; isFakeBoldText = true }
+        android.graphics.Canvas(b).apply { drawText("09:41", 60f, 44f, p); drawText("85 %", 640f, 44f, p) }
         File("build/ecrans").apply { mkdirs() }.let { File(it, "$nom.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 100, o) } }
     }
     @Test fun societes_puis_fiche() {
         photo("1_societes"); regle.onNodeWithText("Oran Auto Exemple").performClick(); photo("2_fiche"); assertEquals("2", vm.ouverte?.id)
     }
+    @Test fun rien_sous_l_heure() { regle.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = 1200f, endY = 900f, durationMillis = 600) }; photo("1b_societes_defile") }
     @Test fun cles() { regle.onNodeWithText("Clés").performClick(); photo("3_cles") }
     @Test fun connexion() { vm.connecte = false; photo("4_connexion") }
 }

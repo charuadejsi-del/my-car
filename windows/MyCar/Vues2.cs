@@ -22,7 +22,7 @@ public class VueLouer : Vue
     public override void Montrer() { if (!pret) Construire(); else Actualiser(); }
     public override void Actualiser() { if (!pret) return; if (resa != null && M.Locations.Find(l => l.Id == resa.Id) is not { Statut: "reservee" }) { resa = null; Construire(); return; } Tuiles(); Calculer(); }
 
-    static DateTime? Jour(string s) => DateTime.TryParseExact(s.Trim(), ["dd/MM/yyyy", "d/M/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+    static DateTime? Jour(string s) => U.Date(s);
     static string? Iso(TextBox b, string nom) => b.Text.Trim() == "" ? null : Jour(b.Text) is { } d && d < DateTime.Today && d.Year > 1900 ? d.ToString("yyyy-MM-dd") : throw new ApiErreur($"{nom} : écrivez la date comme 18/04/1991");
     DateTimeOffset? Debut => resa != null ? resa.Debut : quand.Valeur == 0 ? DateTimeOffset.Now : Jour(date.Text) is { } d && TimeSpan.TryParseExact(heure.Text.Trim(), ["h\\:mm", "hh\\:mm"], CultureInfo.InvariantCulture, out var h) ? new DateTimeOffset(d + h) : null;
     int N => (int)jours.Value; bool Immediat => resa != null || quand.Valeur == 0;
@@ -69,7 +69,7 @@ public class VueLouer : Vue
         resume.Children.Clear(); if (V is not { } v) { resume.Children.Add(U.T("Choisissez une voiture", 20, 800)); return; }
         var total = resa?.Total ?? v.PrixJour * n; var recu = U.Entier(avance.Text) ?? 0; var reste = total - (resa?.Paye ?? 0) - recu; var ok = f != null && (resa != null || d >= DateTimeOffset.Now.AddHours(-1));
         var bouton = U.BoutonAsync(resa != null || Immediat ? "Enregistrer le départ" : "Enregistrer la réservation", Enregistrer); bouton.MinHeight = 58; bouton.FontSize = 17; bouton.IsEnabled = ok;
-        var annuler = resa == null ? null : U.BoutonAsync("Annuler la réservation", async () => { if (!Fenetre.Confirmer($"Annuler la réservation de {resa!.Clients.Nom} ?")) return; await M.Api.Ecrire(HttpMethod.Patch, $"locations?id=eq.{resa.Id}&statut=eq.reservee", new { statut = "annulee" }); resa = null; pret = false; Fenetre.Message("Réservation annulée"); await Fenetre.Recharger(); Fenetre.VersPlanning(); }, false);
+        var annuler = resa == null ? null : U.BoutonAsync("Annuler la réservation", async () => { if (!Fenetre.Confirmer($"Annuler la réservation de {resa!.Clients.Nom} ?")) return; var rendu = resa.Paye > 0 && Fenetre.Confirmer($"{resa.Clients.Nom} a déjà payé {resa.Paye.Da()}. Lui avez-vous rendu cet argent ?\n\nOui : il est retiré de votre page Argent.\nNon : il reste compté comme reçu."); await M.Api.Ecrire(HttpMethod.Patch, $"locations?id=eq.{resa.Id}&statut=eq.reservee", rendu ? (object)new { statut = "annulee", paye = 0 } : new { statut = "annulee" }); resa = null; pret = false; Fenetre.Message("Réservation annulée"); await Fenetre.Recharger(); Fenetre.VersPlanning(); }, false);
         resume.Children.Add(U.Pile(13, Photographie.De(v, 340, 150, 20), U.Grille("* auto", U.T(v.Nom, 23, 800), U.Plaque(v.Immatriculation).Col(1)), U.Ligne("Départ", d == null ? "" : $"{d.Value.LocalDateTime:ddd d MMM, HH:mm}"), U.Ligne("Retour", f == null ? "" : $"{f.Value.LocalDateTime:ddd d MMM, HH:mm}"), U.Ligne("Durée", U.Jours(n)), U.Ligne("Prix par jour", (resa?.PrixJour ?? v.PrixJour).Da()), U.Ligne("Total", total.Da()), resa?.Paye > 0 ? U.Ligne("Déjà payé", resa.Paye.Da()) : null, U.Ligne("Reçu aujourd'hui", recu.Da()), U.Ligne("Caution à garder", v.Caution.Da()), U.Pile(-2, U.T("Reste à payer", 14, 700, "Doux"), U.T(Math.Max(0, reste).Da(), 42, 800)).Marge(0, 10), bouton, annuler));
     }
 

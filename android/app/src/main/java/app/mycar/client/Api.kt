@@ -45,6 +45,9 @@ class Api(ctx: Context) : Serveur(ctx) {
     var agence: Agence? = choix.getString("id", null)?.let { Agence(it, choix.getString("code", "")!!, choix.getString("nom", "")!!, choix.getString("telephone", "")!!, true) }
         private set
 
+    /** Dernier numéro utilisé sur ce téléphone : 213555123456 redevient 0555 12 34 56. */
+    val dernierNumero: String? get() = dernierCompte?.substringBefore('@')?.let { n -> if (n.startsWith("213") && n.length == 12) "0" + n.substring(3, 6) + " " + n.drop(6).chunked(2).joinToString(" ") else "00$n" }
+
     /** Même règle que la fonction serveur « compte » : 0555 12 34 56 devient 213555123456. */
     private fun identifiant(tel: String): String {
         var n = tel.filter(Char::isDigit)

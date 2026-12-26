@@ -45,6 +45,29 @@ public class Demande
     public Guid Id { get; set; } public string Type { get; set; } = ""; public Guid UserId { get; set; } public Guid VoitureId { get; set; } public DateTimeOffset Debut { get; set; } public DateTimeOffset Fin { get; set; } public int Jours { get; set; } public int Total { get; set; }
 }
 
+/// <summary>Un achat ou une dépense de la société. VidangeId : ajoutée toute seule par « Vidange faite ».</summary>
+public class Depense
+{
+    public Guid Id { get; set; } public string Categorie { get; set; } = "autre"; public int Montant { get; set; } public DateOnly FaitLe { get; set; } public string Note { get; set; } = ""; public Guid? VoitureId { get; set; } public string? Facture { get; set; } public Guid? VidangeId { get; set; }
+    public static readonly (string Cle, string Nom)[] Types = [("pieces", "Pièces"), ("reparation", "Réparation"), ("carburant", "Carburant"), ("lavage", "Lavage"), ("assurance", "Assurance"), ("loyer", "Loyer"), ("salaires", "Salaires"), ("materiel", "Matériel"), ("impots", "Impôts"), ("autre", "Autre"), ("vidange", "Vidange")];
+    public static string NomDe(string cle) => Array.Find(Types, t => t.Cle == cle).Nom ?? "Autre";
+}
+public class Paiement
+{
+    public class Lien { public Client Clients { get; set; } = new(); public Voiture Voitures { get; set; } = new(); }
+    public Guid Id { get; set; } public int Montant { get; set; } public DateTimeOffset RecuLe { get; set; } public Lien Locations { get; set; } = new();
+}
+/// <summary>Chiffres de la page « Argent », calculés par le serveur.</summary>
+public class Bilan
+{
+    public class Mois { public long Recu { get; set; } public long Depense { get; set; } }
+    public class Type { public string Categorie { get; set; } = ""; public long Montant { get; set; } }
+    public class Auto { public Guid Id { get; set; } public string Nom { get; set; } = ""; public long Recu { get; set; } public long Depense { get; set; } public int JoursLoues { get; set; } public int JoursPossibles { get; set; } }
+    public class Du { public Guid LocationId { get; set; } public string Client { get; set; } = ""; public string Telephone { get; set; } = ""; public string Voiture { get; set; } = ""; public int Total { get; set; } public int Paye { get; set; } public string Statut { get; set; } = ""; public DateTimeOffset Fin { get; set; } public int Reste => Total - Paye; }
+    public long Aujourdhui { get; set; } public long SeptJours { get; set; } public long CeMois { get; set; } public long CetteAnnee { get; set; } public long Recu { get; set; } public long Depense { get; set; } public long ARecevoir { get; set; } public long Reservations { get; set; } public long Cautions { get; set; }
+    public List<Mois> ParMois { get; set; } = []; public List<Type> Categories { get; set; } = []; public List<Auto> Voitures { get; set; } = []; public List<Du> Dus { get; set; } = [];
+}
+
 public class Abonnement
 {
     public Guid Id { get; set; } public string Code { get; set; } = ""; public string Nom { get; set; } = ""; public string GerantNom { get; set; } = ""; public string Type { get; set; } = "demo"; public DateTimeOffset Fin { get; set; } public bool Bloquee { get; set; } public bool Actif { get; set; }

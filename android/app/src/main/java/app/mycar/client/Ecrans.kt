@@ -175,7 +175,7 @@ fun EcranFiche(v: Voiture, vm: AppVM) {
 @Composable
 fun FeuilleDemande(vm: AppVM) {
     val t = LocalT.current
-    ModalBottomSheet({ vm.fermerFeuille() }, sheetState = rememberModalBottomSheetState(true), containerColor = t.feuille, contentColor = t.encre, shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)) {
+    ModalBottomSheet({ vm.fermerFeuille() }, Modifier.statusBarsPadding(), sheetState = rememberModalBottomSheetState(true), containerColor = t.feuille, contentColor = t.encre, shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)) {
         AnimatedContent(if (vm.envoyee) 2 else if (vm.connecte) 1 else 0, label = "etape") { etape ->
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp, 0.dp, 22.dp, 24.dp), Arrangement.spacedBy(14.dp)) {
                 when (etape) {
@@ -205,8 +205,11 @@ private fun Succes(vm: AppVM) = Column(Modifier.fillMaxWidth().padding(vertical 
 
 @Composable
 fun FormCompte(vm: AppVM) {
-    var mode by remember { mutableIntStateOf(0) }; var nom by remember { mutableStateOf("") }; var tel by remember { mutableStateOf("") }; var mdp by remember { mutableStateOf("") }
+    // Un client déjà venu sur ce téléphone retrouve « Me connecter » avec son numéro.
+    var mode by remember { mutableIntStateOf(if (vm.numero != null) 1 else 0) }; var nom by remember { mutableStateOf("") }; var tel by remember { mutableStateOf(vm.numero ?: "") }; var mdp by remember { mutableStateOf("") }
+    LaunchedEffect(vm.compteExiste) { if (vm.compteExiste) { mode = 1; mdp = ""; vm.compteExiste = false } }
     Gouttes(listOf("Créer un compte", "Me connecter"), mode) { mode = it; vm.message = null }
+    if (mode == 1) T(if (vm.numero != null) "Vos informations sont gardées. Entrez seulement votre mot de passe." else "Entrez le numéro et le mot de passe de votre compte. Vos informations reviennent toutes seules.", c = LocalT.current.doux)
     if (mode == 0) Champ("Nom et prénom", nom) { nom = it.take(80) }
     Champ("Numéro de téléphone", tel, type = KeyboardType.Phone) { tel = it.take(20) }
     Champ(if (mode == 0) "Mot de passe, 8 caractères au moins" else "Mot de passe", mdp, type = KeyboardType.Password, secret = true) { mdp = it.take(72) }
@@ -229,6 +232,11 @@ private fun ChampDate(label: String, valeur: LocalDate?, m: Modifier, change: (L
 
 @Composable
 fun FormProfil(vm: AppVM, texte: String, action: () -> Unit) {
+    if (!vm.profilCharge) {
+        T(vm.profilErreur ?: "Chargement de vos informations", c = LocalT.current.doux)
+        if (vm.profilErreur != null) Bouton(if (vm.occupe) "Un instant" else "Réessayer", Modifier.fillMaxWidth(), actif = !vm.occupe) { vm.rechargerProfil() } else repeat(3) { Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(LocalT.current.champ)) }
+        return
+    }
     val p = vm.profil
     Champ("Nom et prénom", p.nom) { vm.profil = p.copy(nom = it.take(80)) }
     Champ("Numéro de téléphone", p.telephone, type = KeyboardType.Phone) { vm.profil = p.copy(telephone = it.take(20)) }
@@ -323,10 +331,11 @@ private fun CarteLocation(l: MaLocation, vm: AppVM) {
 
 @Composable
 fun EcranProfil(vm: AppVM) {
+    var quitter by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp, 14.dp, 16.dp, BAS), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Titre("Mon profil"); Rond(I.SOLEIL, "Changer le thème clair ou sombre") { vm.changerTheme() } }
         Column(Modifier.fillMaxWidth().verre().padding(20.dp), Arrangement.spacedBy(14.dp)) {
-            if (vm.connecte) FormProfil(vm, "Enregistrer") { vm.enregistrerProfil() } else FormCompte(vm)
+            if (vm.connecte) FormProfil(vm, "Enregistrer") { vm.enregistrerProfil() } else key(vm.numero) { FormCompte(vm) }
         }
         vm.agence?.let { a ->
             Column(Modifier.fillMaxWidth().verre().padding(20.dp), Arrangement.spacedBy(12.dp)) {
@@ -336,6 +345,12 @@ fun EcranProfil(vm: AppVM) {
                 Bouton("Changer d'agence", Modifier.fillMaxWidth(), principal = false) { vm.changerAgence() }
             }
         }
-        if (vm.connecte) Bouton("Me déconnecter", Modifier.fillMaxWidth(), principal = false) { vm.deconnecter() }
+        if (vm.connecte) {
+            vm.numero?.let { T("Vous vous connectez avec le $it", Modifier.fillMaxWidth(), align = TextAlign.Center, c = LocalT.current.doux, taille = 13.sp) }
+            Bouton("Me déconnecter", Modifier.fillMaxWidth(), principal = false) { quitter = true }
+        }
+        if (quitter) AlertDialog({ quitter = false }, containerColor = LocalT.current.feuille, title = { T("Se déconnecter ?", taille = 20.sp, gras = 800) },
+            text = { T("Vos informations restent gardées. Pour les retrouver, reconnectez-vous avec ${vm.numero?.let { n -> "le $n" } ?: "le même numéro"} et votre mot de passe.", c = LocalT.current.doux) },
+            confirmButton = { TextButton({ quitter = false; vm.deconnecter() }) { T("Me déconnecter", gras = 800, c = LocalT.current.alerte) } }, dismissButton = { TextButton({ quitter = false }) { T("Rester", gras = 800) } })
     }
 }
