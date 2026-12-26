@@ -1,7 +1,12 @@
-package app.mycar.client
+package app.mycar.commun
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -21,7 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +44,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -55,7 +63,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -142,6 +149,9 @@ object I {
     const val CLIENT = "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4 21c1-5 4-6 8-6s7 1 8 6"
     const val RETOUR = "M15 5l-7 7 7 7"; const val OK = "M5 13l4 4L19 7"; const val CAL = "M4 5h16v15H4zM4 10h16M9 3v4M15 3v4"
     const val SOLEIL = "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"
+    const val PLUS = "M12 5v14M5 12h14"; const val CLE2 = "M14 10a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM13 13l7 7M17 17l2-2"
+    const val SOCIETE = "M4 20V6l8-3 8 3v14zM9 20v-5h6v5M8 9h1M12 9h1M16 9h1M8 12h1M12 12h1M16 12h1"; const val REGLAGE = "M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"
+    const val QR = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"
     const val PHOTO = "M4 8h4l2-3h4l2 3h4v11H4zM15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z"
 }
 
@@ -262,8 +272,41 @@ fun DessinVoiture(forme: String, couleur: String, m: Modifier = Modifier) {
     }
 }
 
+/** Barre d'onglets en verre, posée au-dessus du contenu. */
 @Composable
-fun VueVoiture(photo: String?, forme: String, couleur: String, nom: String, m: Modifier = Modifier, hauteurPhoto: Dp = 180.dp) {
-    if (photo != null) AsyncImage(Api.photo(photo), nom, m.fillMaxWidth().height(hauteurPhoto).clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
-    else DessinVoiture(forme, couleur, m.fillMaxWidth())
+fun BarreOnglets(fond: Backdrop, onglets: List<Pair<String, String>>, choix: Int, m: Modifier = Modifier, action: (Int) -> Unit) {
+    val t = LocalT.current
+    Row(m.fillMaxWidth().height(70.dp).verreFlottant(fond).goutte(onglets.size, choix, t.encre.copy(alpha = .16f), 6.dp)) {
+        onglets.forEachIndexed { k, (nom, icone) ->
+            Column(Modifier.weight(1f).fillMaxHeight().touche(role = Role.Tab) { action(k) }.semantics { selected = choix == k }, Arrangement.Center, Alignment.CenterHorizontally) { Icone(icone, 23.dp, t.encre); T(nom, taille = 11.sp, gras = 800) }
+        }
+    }
 }
+
+/** Couleurs Material (calendrier, dialogues, feuilles) alignées sur le thème. */
+@Composable
+fun MyCarTheme(clair: Boolean, contenu: @Composable () -> Unit) {
+    val t = if (clair) Jour else Nuit
+    val c = if (clair) lightColorScheme(primary = Color(0xFF1D55C0), surface = t.feuille, surfaceContainerHigh = t.feuille, onSurface = t.encre, primaryContainer = Color(0xFFCFE0FF), onPrimaryContainer = t.encre)
+    else darkColorScheme(primary = Color(0xFF8AB6FF), surface = t.feuille, surfaceContainerHigh = t.feuille, onSurface = t.encre, primaryContainer = Color(0xFF274B8F), onPrimaryContainer = t.encre)
+    MaterialTheme(c) { CompositionLocalProvider(LocalT provides t, content = contenu) }
+}
+
+/** Message bref en haut de l'écran. */
+@Composable
+fun BoxScope.Annonce(message: String?, fini: () -> Unit) {
+    val t = LocalT.current
+    AnimatedVisibility(message != null, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp), enter = slideInVertically(spring(.6f, 380f)) { -it * 2 } + fadeIn(), exit = slideOutVertically { -it * 2 } + fadeOut()) {
+        var texte by remember { mutableStateOf("") }; message?.let { texte = it }
+        Box(Modifier.clip(CircleShape).background(t.bouton).padding(horizontal = 22.dp, vertical = 14.dp)) { T(texte, gras = 700, c = t.surBouton) }
+    }
+    LaunchedEffect(message) { if (message != null) { delay(4500); fini() } }
+}
+
+@Composable
+fun Vide(titre: String, aide: String, action: (@Composable () -> Unit)? = null) = Column(Modifier.fillMaxWidth().verre().padding(26.dp), Arrangement.spacedBy(8.dp)) {
+    T(titre, taille = 19.sp, gras = 800); T(aide, c = LocalT.current.doux); action?.let { Spacer(Modifier.height(8.dp)); it() }
+}
+
+@Composable
+fun Titre(t: String, m: Modifier = Modifier) = T(t, m, 31.sp, 800)

@@ -6,7 +6,7 @@ static class Demo
 {
     public static void Remplir()
     {
-        if (M.Voitures.Count > 0) return; var a = DateTime.Today;
+        if (M.Voitures.Count > 0) return; var a = DateTime.Today; var fini = Environment.GetEnvironmentVariable("MYCAR_ABO"); M.Abo = new Abonnement { Id = Guid.NewGuid(), Code = "K7M2QX", Nom = "Agence Exemple", Type = fini == "demo" ? "demo" : "abonnement", Fin = DateTimeOffset.Now.AddDays(fini == "fini" ? -1 : fini == "demo" ? 2.5 : 212), Actif = fini != "fini", Bloquee = fini == "bloque" };
         Voiture V(string ma, string mo, string im, string f, string c, int p, int km, int vid, bool ent = false) { var v = new Voiture { Id = Guid.NewGuid(), Marque = ma, Modele = mo, Immatriculation = im, Forme = f, Couleur = c, PrixJour = p, Km = km, VidangeDernierKm = vid - 10000, Annee = 2021, Caution = 30000, EnEntretien = ent }; M.Voitures.Add(v); return v; }
         Client C(string n, string t) { var c = new Client { Id = Guid.NewGuid(), Nom = n, Telephone = t, PermisNumero = "16 0000 0000", Adresse = "Alger", DateNaissance = new(1991, 4, 18) }; M.Clients.Add(c); return c; }
         void L(Voiture v, Client c, string s, DateTime d, DateTime f, int kd = 0, int? kr = null) => M.Locations.Add(new Location { Id = Guid.NewGuid(), VoitureId = v.Id, ClientId = c.Id!.Value, Clients = c, Statut = s, Debut = d, FinPrevue = f, FinReelle = s == "terminee" ? f : null, PrixJour = v.PrixJour, Total = v.PrixJour * Location.NbJours(d, f), Paye = s == "terminee" ? v.PrixJour * Location.NbJours(d, f) : 10000, Caution = 30000, KmDepart = s == "reservee" ? null : kd, KmRetour = kr });

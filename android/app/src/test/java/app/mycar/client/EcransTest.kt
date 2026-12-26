@@ -9,6 +9,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import app.mycar.commun.*
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -34,6 +35,7 @@ class EcransTest {
 
     @Before fun preparer() {
         vm = AppVM(regle.activity.application)
+        vm.agence = Agence("s", "ABC234", "Agence Exemple", "0555000001", true)
         vm.voitures = listOf(voiture("1", "Dacia", "Logan", "berline", "#E8EDF3", 6000), voiture("2", "Peugeot", "208", "citadine", "#C9302C", 7500, nouvelle = true), voiture("3", "Dacia", "Duster", "suv", "#58724A", 9500), voiture("4", "Hyundai", "i10", "citadine", "#2463D1", 5500, libre = false))
         vm.profil = Profil(nom = "Client Exemple", telephone = "0555 00 00 07", permis = "16 0000 0000")
         regle.mainClock.autoAdvance = false
@@ -53,6 +55,11 @@ class EcransTest {
         assertEquals("2", vm.ouverte?.id)
         regle.onNodeWithText("Réserver cette voiture").performClick()
         assertEquals(true, vm.feuille)
+    }
+
+    @Test fun agence() {
+        vm.agence = null
+        photo("0_agence")
     }
 
     @Test fun compte() {

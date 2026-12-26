@@ -9,21 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.mycar.commun.*
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-val ZONE: ZoneId get() = ZoneId.systemDefault()
-private val COURT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.FRANCE)
-private val HEURE = DateTimeFormatter.ofPattern("HH:mm")
-fun LocalDate.court(): String = COURT.format(this)
-fun Instant.court(): String = COURT.format(atZone(ZONE))
-fun Instant.complet(): String = court() + ", " + HEURE.format(atZone(ZONE))
-fun Int.da(): String = "%,d".format(Locale.US, this).replace(',', '\u00A0') + "\u00A0DA"
-fun joursTxt(n: Int) = if (n > 1) "$n jours" else "$n jour"
 
 class AppVM(app: Application) : AndroidViewModel(app) {
     val api = Api(app)
@@ -36,6 +25,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     var voitures by mutableStateOf<List<Voiture>?>(null)
     var horsLigne by mutableStateOf<String?>(null)
     var ouverte by mutableStateOf<Voiture?>(null)
+    var agence by mutableStateOf(api.agence)
     var feuille by mutableStateOf(false)
     var envoyee by mutableStateOf(false)
     var connecte by mutableStateOf(api.connecte)
@@ -56,10 +46,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { rafraichir() }
     }
 
+    fun choisirAgence(code: String) = lancer { api.choisirAgence(code); agence = api.agence; voitures = null; ouverte = null; onglet = 0; rafraichir() }
+    fun changerAgence() { api.oublierAgence(); agence = null; voitures = null; locations = emptyList(); demandes = emptyList() }
+
     suspend fun rafraichir() {
+        if (api.agence == null) return
         val d = debut; val f = fin
         try {
             val v = api.voitures(d, f)
+            if (api.agence == null) return
             if (d == debut && f == fin) { voitures = v; ouverte = ouverte?.let { o -> v.find { it.id == o.id } ?: o } }
             if (api.connecte) {
                 locations = api.locations()

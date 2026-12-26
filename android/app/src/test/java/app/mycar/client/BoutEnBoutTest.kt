@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import app.mycar.commun.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -31,9 +32,11 @@ class BoutEnBoutTest {
         val tel = System.getenv("ESSAI_TEL_CLIENT"); assumeTrue(tel != null)
         val ctx = ApplicationProvider.getApplicationContext<Application>(); val api = Api(ctx); val mdp = System.getenv("ESSAI_MDP")!!
         val debut = LocalDate.now().plusDays(1).atTime(10, 0).atZone(ZONE).toInstant(); val fin = debut.plus(Duration.ofDays(4))
+        val code = File(System.getenv("ESSAI_DOSSIER")!!, "codeA"); for (i in 0..150) { if (code.exists()) break; delay(1000) }
+        assertTrue(runCatching { api.choisirAgence("ZZZZZZ") }.isFailure); api.choisirAgence("MYCAR:" + code.readText()); dire("OK    agence trouvée par son QR : ${api.agence!!.nom}")
         var v: Voiture? = null
         for (i in 0..50) { v = api.voitures(debut, fin).firstOrNull(); if (v != null && v.photos.isNotEmpty()) break; delay(2000) }
-        assertTrue(v!!.libre); assertEquals(24000, v.total); dire("OK    la voiture ajoutée sur le PC apparaît, photo : ${v.photos.size}")
+        assertTrue(v!!.libre); assertEquals(24000, v.total); assertEquals(listOf("Essai Bout en bout"), api.voitures(debut, fin).map { it.nom }); dire("OK    seule la voiture de l'agence A est visible, photo : ${v.photos.size}")
         assertEquals(200, (java.net.URL(Api.photo(v.photos[0])).openConnection() as java.net.HttpURLConnection).responseCode); dire("OK    photo téléchargeable")
         api.inscrire("Client Mobile", tel!!, mdp); dire("OK    compte client créé")
         val refus = runCatching { api.demanderLocation(v.id, debut, fin) }.exceptionOrNull(); dire("OK    sans permis : ${refus?.message}"); assertTrue(refus is ApiErreur)

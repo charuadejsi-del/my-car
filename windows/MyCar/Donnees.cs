@@ -45,6 +45,13 @@ public class Demande
     public Guid Id { get; set; } public string Type { get; set; } = ""; public Guid UserId { get; set; } public Guid VoitureId { get; set; } public DateTimeOffset Debut { get; set; } public DateTimeOffset Fin { get; set; } public int Jours { get; set; } public int Total { get; set; }
 }
 
+public class Abonnement
+{
+    public Guid Id { get; set; } public string Code { get; set; } = ""; public string Nom { get; set; } = ""; public string GerantNom { get; set; } = ""; public string Type { get; set; } = "demo"; public DateTimeOffset Fin { get; set; } public bool Bloquee { get; set; } public bool Actif { get; set; }
+    public int Reste => Math.Max(0, (int)Math.Ceiling((Fin - DateTimeOffset.Now).TotalDays));
+    public string Phrase => Bloquee ? "Accès bloqué" : !Actif ? "Abonnement terminé" : (Type == "demo" ? "Démo, " : "Abonnement, ") + (Reste > 1 ? $"{Reste} jours restants" : Reste == 1 && Fin.LocalDateTime.Date > DateTime.Today ? "1 jour restant" : $"se termine à {Fin.LocalDateTime:HH:mm}");
+}
+
 /// <summary>Accès au serveur Supabase. La session est chiffrée pour l'utilisateur Windows courant.</summary>
 public class Api
 {
@@ -115,13 +122,17 @@ public class Api
     public async Task Connecter(string tel, string mdp)
     {
         Garder(await Brut(HttpMethod.Post, "/auth/v1/token?grant_type=password", Json(new { email = Identifiant(tel), password = mdp }), null));
-        if ((await Lire<List<JsonObject>>("gerants?select=user_id")).Count == 0) { Deconnecter(); throw new ApiErreur("Ce compte n'a pas accès au logiciel de l'agence"); }
+        if ((await Lire<List<JsonObject>>("gerants?select=user_id")).Count == 0) { Deconnecter(); throw new ApiErreur("Ce compte n'a pas accès au logiciel. Utilisez une clé d'activation."); }
     }
-    public async Task Installer(string tel, string mdp, string code)
+    /// <summary>Première page : le numéro et la clé donnée par le fournisseur. Renvoie le type et la durée.</summary>
+    public async Task<(string Type, int Jours)> VerifierCle(string tel, string cle)
     {
-        _ = Identifiant(tel);
-        await Brut(HttpMethod.Post, "/functions/v1/compte", Json(new { action = "gerant", telephone = tel, mot_de_passe = mdp, code }), null);
-        await Connecter(tel, mdp);
+        _ = Identifiant(tel); var n = JsonNode.Parse(await Brut(HttpMethod.Post, "/functions/v1/compte", Json(new { action = "verifier_cle", telephone = tel, cle }), null))!; return ((string)n["type"]!, (int)n["jours"]!);
+    }
+    /// <summary>Deuxième page : crée la société et consomme la clé.</summary>
+    public async Task Activer(string tel, string cle, string nom, string societe, string email, string mdp)
+    {
+        await Brut(HttpMethod.Post, "/functions/v1/compte", Json(new { action = "activer", telephone = tel, cle, nom, societe, email, mot_de_passe = mdp }), null); await Connecter(tel, mdp);
     }
 
     public async Task<T> Lire<T>(string requete) => JsonSerializer.Deserialize<T>(await Brut(HttpMethod.Get, "/rest/v1/" + requete, null, await Jeton()), J)!;
@@ -167,11 +178,16 @@ public static class M
     public static readonly Api Api = new();
     public static List<Voiture> Voitures = []; public static List<Location> Locations = []; public static List<Client> Clients = []; public static List<Demande> Demandes = []; public static Dictionary<Guid, Client> Profils = [];
 
+    public static Abonnement Abo = new() { Actif = true };
+    public static string Dossier => Abo.Id.ToString();
+
     public static async Task Charger()
     {
 #if DEMO
         Demo.Remplir(); await Task.CompletedTask;
 #else
+        Abo = JsonSerializer.Deserialize<List<Abonnement>>(await Api.Rpc("mon_abonnement", new { }), Api.J)!.FirstOrDefault() ?? throw new ApiErreur("Société introuvable");
+        if (Abo.Bloquee) { (Voitures, Locations, Clients, Demandes) = ([], [], [], []); return; }
         var v = Api.Lire<List<Voiture>>("voitures?select=*,photos_voiture(id,chemin,position)&archivee=eq.false&order=created_at");
         var l = Api.Lire<List<Location>>("locations?select=*,clients(*)&order=debut.desc&limit=1000");
         var c = Api.Lire<List<Client>>("clients?select=*&order=nom");

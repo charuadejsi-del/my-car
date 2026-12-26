@@ -15,11 +15,11 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: sdkmanager "platforms;android-37.2"
         env: { PATH: "/usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/bin:/bin" }
-      - name: Tests des écrans et APK de contrôle
+      - name: Tests des écrans et APK de vérification
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
+        run: ./gradlew testDebugUnitTest assembleDebug --console=plain
       - uses: actions/upload-artifact@v4
-        with: { name: apk-de-controle, path: android/app/build/outputs/apk/debug/*.apk }
+        with: { name: apk-de-verification, path: android/*/build/outputs/apk/debug/*.apk }
   windows:
     runs-on: windows-latest
     steps:

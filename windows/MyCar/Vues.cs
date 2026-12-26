@@ -151,7 +151,7 @@ public class FicheVoiture : Grid
             var id = v?.Id ?? System.Text.Json.JsonSerializer.Deserialize<List<Voiture>>(await M.Api.Ecrire(HttpMethod.Post, "voitures", o), Api.J)![0].Id; if (v != null) await M.Api.Ecrire(HttpMethod.Patch, $"voitures?id=eq.{id}", o); v ??= new Voiture { Id = id };
             for (var i = 0; i < depots.Length; i++) if (depots[i].Fichier is { } f)
             {
-                var ancien = v.PhotosVoiture.Find(z => z.Position == i); var chemin = $"{id}/{Guid.NewGuid():N}.jpg"; await M.Api.EnvoyerImage("voitures", chemin, f); await M.Api.Ecrire(HttpMethod.Post, "photos_voiture", new { voiture_id = id, chemin, position = i });
+                var ancien = v.PhotosVoiture.Find(z => z.Position == i); var chemin = $"{M.Dossier}/{id}/{Guid.NewGuid():N}.jpg"; await M.Api.EnvoyerImage("voitures", chemin, f); await M.Api.Ecrire(HttpMethod.Post, "photos_voiture", new { voiture_id = id, chemin, position = i });
                 if (ancien != null) { await M.Api.Ecrire(HttpMethod.Delete, $"photos_voiture?id=eq.{ancien.Id}", null); await M.Api.SupprimerImage("voitures", ancien.Chemin); }
             }
             Fenetre.FermerFeuille(); Fenetre.Message(pub.Valeur == 0 ? $"{o.marque} {o.modele} est visible dans l'application" : $"{o.marque} {o.modele} est enregistrée"); await Fenetre.Recharger(); Fenetre.Voitures.Choisir(id);

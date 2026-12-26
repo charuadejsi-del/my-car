@@ -4,22 +4,18 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import app.mycar.commun.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.ByteBuffer
 import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 
-class ApiErreur(message: String, val code: Int = 0) : Exception(message)
+data class Agence(val id: String, val code: String, val nom: String, val telephone: String, val ouverte: Boolean)
 
 data class Voiture(
     val id: String, val marque: String, val modele: String, val annee: Int?, val carburant: String, val boite: String, val places: Int,
@@ -43,17 +39,11 @@ data class Profil(
     val permisRecto: String? = null, val permisVerso: String? = null, val piece: String? = null,
 ) { val complet get() = nom.isNotBlank() && telephone.isNotBlank() && permis.isNotBlank() }
 
-private fun JSONObject.txt(k: String): String? = if (isNull(k)) null else optString(k)
-private fun JSONObject.inst(k: String): Instant? = txt(k)?.let { OffsetDateTime.parse(it).toInstant() }
-private fun JSONObject.jour(k: String): LocalDate? = txt(k)?.let(LocalDate::parse)
-private fun JSONObject.liste(k: String): List<String> = optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
-private fun <T> JSONArray.objets(f: (JSONObject) -> T): List<T> = List(length()) { f(getJSONObject(it)) }
-
-class Api(private val ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("session", Context.MODE_PRIVATE)
-    private val verrou = Mutex()
-    val connecte get() = prefs.contains("refresh")
-    private val userId get() = prefs.getString("user", "")!!
+class Api(ctx: Context) : Serveur(ctx) {
+    private val choix = ctx.getSharedPreferences("agence", Context.MODE_PRIVATE)
+    /** L'application ne montre que les voitures de cette agence. */
+    var agence: Agence? = choix.getString("id", null)?.let { Agence(it, choix.getString("code", "")!!, choix.getString("nom", "")!!, choix.getString("telephone", "")!!, true) }
+        private set
 
     /** Même règle que la fonction serveur « compte » : 0555 12 34 56 devient 213555123456. */
     private fun identifiant(tel: String): String {
@@ -63,74 +53,35 @@ class Api(private val ctx: Context) {
         return "$n@mycar.invalid"
     }
 
-    private fun brut(methode: String, chemin: String, corps: ByteArray?, type: String, jeton: String?, entetes: Map<String, String> = emptyMap()): String {
-        try {
-            val c = URL(BuildConfig.URL + chemin).openConnection() as HttpURLConnection
-            c.requestMethod = methode; c.connectTimeout = 12000; c.readTimeout = 25000
-            c.setRequestProperty("apikey", BuildConfig.CLE)
-            jeton?.let { c.setRequestProperty("Authorization", "Bearer $it") }
-            entetes.forEach(c::setRequestProperty)
-            if (corps != null) { c.doOutput = true; c.setRequestProperty("Content-Type", type); c.outputStream.use { it.write(corps) } }
-            val code = c.responseCode
-            val texte = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code >= 400) {
-                val o = runCatching { JSONObject(texte) }.getOrNull()
-                val m = o?.let { it.txt("message") ?: it.txt("msg") ?: it.txt("error_description") }
-                throw ApiErreur(if (o?.txt("error_code") == "invalid_credentials") "Numéro ou mot de passe incorrect" else m ?: "Le serveur ne répond pas, réessayez", code)
-            }
-            return texte
-        } catch (e: IOException) { throw ApiErreur("Pas de connexion internet") }
+    suspend fun choisirAgence(saisie: String) {
+        val code = saisie.substringAfterLast(':').filter(Char::isLetterOrDigit).uppercase()
+        val o = JSONArray(withContext(Dispatchers.IO) { public("/rest/v1/rpc/trouver_societe", JSONObject().put("p_code", code)) }).optJSONObject(0) ?: throw ApiErreur("Aucune agence avec ce code. Vérifiez-le auprès de votre agence.")
+        val a = Agence(o.getString("id"), o.getString("code"), o.getString("nom"), o.getString("telephone"), o.getBoolean("ouverte"))
+        choix.edit().putString("id", a.id).putString("code", a.code).putString("nom", a.nom).putString("telephone", a.telephone).apply(); agence = a
     }
+    fun oublierAgence() { choix.edit().clear().apply(); agence = null }
 
-    private fun garder(o: JSONObject) = prefs.edit()
-        .putString("jeton", o.getString("access_token")).putString("refresh", o.getString("refresh_token"))
-        .putLong("expire", System.currentTimeMillis() + (o.getLong("expires_in") - 60) * 1000)
-        .putString("user", o.getJSONObject("user").getString("id")).apply()
-
-    private suspend fun jeton(): String? = verrou.withLock {
-        val r = prefs.getString("refresh", null) ?: return null
-        if (System.currentTimeMillis() < prefs.getLong("expire", 0)) return prefs.getString("jeton", null)
-        try {
-            garder(JSONObject(brut("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", r).toString().toByteArray(), "application/json", null)))
-        } catch (e: ApiErreur) {
-            if (e.code in 400..403) { deconnecter(); throw ApiErreur("Reconnectez-vous") }
-            throw e
-        }
-        prefs.getString("jeton", null)
-    }
-
-    private suspend fun appel(methode: String, chemin: String, corps: ByteArray? = null, type: String = "application/json", entetes: Map<String, String> = emptyMap()) =
-        withContext(Dispatchers.IO) { brut(methode, chemin, corps, type, jeton(), entetes) }
-
-    private suspend fun rpc(nom: String, o: JSONObject = JSONObject()) = appel("POST", "/rest/v1/rpc/$nom", o.toString().toByteArray())
-
-    suspend fun connecter(tel: String, mdp: String) = withContext(Dispatchers.IO) {
-        garder(JSONObject(brut("POST", "/auth/v1/token?grant_type=password", JSONObject().put("email", identifiant(tel)).put("password", mdp).toString().toByteArray(), "application/json", null)))
-    }
+    suspend fun connecter(tel: String, mdp: String) = ouvrirSession(identifiant(tel), mdp)
 
     suspend fun inscrire(nom: String, tel: String, mdp: String) {
-        withContext(Dispatchers.IO) {
-            identifiant(tel)
-            brut("POST", "/functions/v1/compte", JSONObject().put("action", "client").put("nom", nom).put("telephone", tel).put("mot_de_passe", mdp).toString().toByteArray(), "application/json", null)
-        }
+        identifiant(tel)
+        withContext(Dispatchers.IO) { public("/functions/v1/compte", JSONObject().put("action", "client").put("nom", nom).put("telephone", tel).put("mot_de_passe", mdp)) }
         connecter(tel, mdp)
         enregistrerProfil(Profil(nom = nom, telephone = tel))
     }
 
-    fun deconnecter() = prefs.edit().clear().apply()
-
-    suspend fun voitures(debut: Instant, fin: Instant) = JSONArray(rpc("voitures_libres", JSONObject().put("p_debut", debut.toString()).put("p_fin", fin.toString()))).objets { o ->
+    suspend fun voitures(debut: Instant, fin: Instant) = JSONArray(rpc("voitures_libres", JSONObject().put("p_societe", agence!!.id).put("p_debut", debut.toString()).put("p_fin", fin.toString()))).objets { o ->
         Voiture(o.getString("id"), o.getString("marque"), o.getString("modele"), if (o.isNull("annee")) null else o.getInt("annee"), o.getString("carburant"), o.getString("boite"), o.getInt("places"),
             o.getString("forme"), o.getString("couleur"), o.getInt("prix_jour"), o.getInt("caution"), o.liste("photos"), o.getInt("jours"), o.getInt("total"), o.getBoolean("libre"), o.inst("prochaine_reservation"), o.getBoolean("nouvelle"))
     }
 
-    suspend fun locations() = JSONArray(rpc("mes_locations")).objets { o ->
+    suspend fun locations() = JSONArray(rpc("mes_locations", JSONObject().put("p_societe", agence!!.id))).objets { o ->
         MaLocation(o.getString("id"), o.getString("statut") == "en_cours", o.inst("debut")!!, o.inst("fin_prevue")!!, o.getInt("prix_jour"), o.getInt("total"), o.getInt("paye"), o.getString("marque"), o.getString("modele"),
             o.getString("immatriculation"), o.getString("forme"), o.getString("couleur"), o.liste("photos"), o.inst("prochaine_reservation"), o.getBoolean("renouvellement_en_attente"))
     }
 
     // Le nom de la voiture vient du catalogue : les clients n'ont pas accès à la table des voitures.
-    suspend fun demandes(noms: Map<String, String>) = JSONArray(appel("GET", "/rest/v1/demandes?select=*&user_id=eq.$userId&order=created_at.desc&limit=20")).objets { o ->
+    suspend fun demandes(noms: Map<String, String>) = JSONArray(appel("GET", "/rest/v1/demandes?select=*&user_id=eq.$userId&societe_id=eq.${agence!!.id}&order=created_at.desc&limit=20")).objets { o ->
         Demande(o.getString("id"), o.getString("type") == "renouvellement", o.getString("statut"), noms[o.getString("voiture_id")] ?: "Votre voiture", o.inst("debut")!!, o.inst("fin")!!, o.getInt("total"), o.getString("reponse"), !o.isNull("traitee_le"))
     }
 
@@ -170,5 +121,5 @@ class Api(private val ctx: Context) {
         return chemin
     }
 
-    companion object { fun photo(chemin: String) = "${BuildConfig.URL}/storage/v1/object/public/voitures/$chemin" }
+    companion object { fun photo(chemin: String) = "$ADRESSE/storage/v1/object/public/voitures/$chemin" }
 }

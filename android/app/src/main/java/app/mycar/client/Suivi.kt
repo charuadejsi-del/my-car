@@ -17,6 +17,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.mycar.commun.*
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -33,7 +34,7 @@ class MyCarApp : Application() {
 class Suivi(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val api = Api(applicationContext)
-        if (!api.connecte) return Result.success()
+        if (!api.connecte || api.agence == null) return Result.success()
         val vus = applicationContext.getSharedPreferences("suivi", Context.MODE_PRIVATE)
         try {
             for (d in api.demandes(emptyMap())) if (d.traitee && d.statut != "annulee" && !vus.contains(d.id)) {

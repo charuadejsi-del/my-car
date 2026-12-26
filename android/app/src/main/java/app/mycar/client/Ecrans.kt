@@ -16,7 +16,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,7 +34,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import app.mycar.commun.*
 import coil3.compose.AsyncImage
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -47,8 +50,31 @@ import kotlin.math.ceil
 
 private val BAS = 118.dp
 
+/** Photo de la voiture, ou son dessin tant que l'agence n'en a pas ajouté. */
 @Composable
-private fun Titre(t: String, m: Modifier = Modifier) = T(t, m, 31.sp, 800)
+fun VueVoiture(photo: String?, forme: String, couleur: String, nom: String, m: Modifier = Modifier, hauteurPhoto: androidx.compose.ui.unit.Dp = 180.dp) {
+    if (photo != null) AsyncImage(Api.photo(photo), nom, m.fillMaxWidth().height(hauteurPhoto).clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
+    else DessinVoiture(forme, couleur, m.fillMaxWidth())
+}
+
+/** Première ouverture : le client entre le code de son agence ou scanne son QR. */
+@Composable
+fun EcranAgence(vm: AppVM) {
+    val t = LocalT.current; val ctx = LocalContext.current; var code by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).systemBarsPadding().padding(20.dp), Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
+        DessinVoiture("citadine", "#2463D1", Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+        Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp)) { Titre("Votre agence"); T("Entrez le code donné par votre agence de location, ou scannez son QR.", c = t.doux) }
+        Column(Modifier.fillMaxWidth().verre().padding(20.dp), Arrangement.spacedBy(14.dp)) {
+            Champ("Code de l'agence, 6 caractères", code) { code = it.uppercase().filter(Char::isLetterOrDigit).take(6) }
+            Bouton(if (vm.occupe) "Un instant" else "Voir les voitures", Modifier.fillMaxWidth(), actif = code.length == 6 && !vm.occupe) { vm.choisirAgence(code) }
+            Bouton("Scanner le QR", Modifier.fillMaxWidth(), principal = false, actif = !vm.occupe) {
+                GmsBarcodeScanning.getClient(ctx, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()).startScan()
+                    .addOnSuccessListener { b -> b.rawValue?.takeIf { it.startsWith("MYCAR:") }?.let(vm::choisirAgence) ?: run { vm.message = "Ce QR n'est pas celui d'une agence MY CAR" } }
+                    .addOnFailureListener { vm.message = "Scan impossible, entrez le code à la main" }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,7 +85,7 @@ fun EcranExplorer(vm: AppVM) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.padding(horizontal = 4.dp)) {
-                    if (vm.profil.nom.isNotBlank()) T("Bonjour ${vm.profil.nom.substringBefore(' ')}", c = t.doux, gras = 700)
+                    T(vm.agence?.nom ?: "", c = t.doux, gras = 700, lignes = 1)
                     Titre("Voitures libres")
                 }
                 Row(Modifier.fillMaxWidth().touche { calendrier = true }.verre(25.dp).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -95,11 +121,6 @@ fun EcranExplorer(vm: AppVM) {
             DateRangePicker(s, Modifier.weight(1f), title = { T("Départ et retour", Modifier.padding(24.dp, 20.dp, 24.dp, 0.dp), gras = 700) }, showModeToggle = false)
         }
     }
-}
-
-@Composable
-fun Vide(titre: String, aide: String, action: (@Composable () -> Unit)? = null) = Column(Modifier.fillMaxWidth().verre().padding(26.dp), Arrangement.spacedBy(8.dp)) {
-    T(titre, taille = 19.sp, gras = 800); T(aide, c = LocalT.current.doux); action?.let { Spacer(Modifier.height(8.dp)); it() }
 }
 
 @Composable
@@ -306,6 +327,14 @@ fun EcranProfil(vm: AppVM) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Titre("Mon profil"); Rond(I.SOLEIL, "Changer le thème clair ou sombre") { vm.changerTheme() } }
         Column(Modifier.fillMaxWidth().verre().padding(20.dp), Arrangement.spacedBy(14.dp)) {
             if (vm.connecte) FormProfil(vm, "Enregistrer") { vm.enregistrerProfil() } else FormCompte(vm)
+        }
+        vm.agence?.let { a ->
+            Column(Modifier.fillMaxWidth().verre().padding(20.dp), Arrangement.spacedBy(12.dp)) {
+                T("Mon agence", taille = 19.sp, gras = 800); Ligne(a.nom, a.code)
+                val ctx = LocalContext.current
+                Bouton("Appeler l'agence", Modifier.fillMaxWidth(), principal = false) { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, Uri.parse("tel:" + a.telephone))) } }
+                Bouton("Changer d'agence", Modifier.fillMaxWidth(), principal = false) { vm.changerAgence() }
+            }
         }
         if (vm.connecte) Bouton("Me déconnecter", Modifier.fillMaxWidth(), principal = false) { vm.deconnecter() }
     }
